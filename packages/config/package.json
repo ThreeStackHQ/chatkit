@@ -1,0 +1,13 @@
+{
+  "name": "@chatkit/config",
+  "version": "0.0.1",
+  "private": true,
+  "exports": {
+    "./tsconfig.json": "./tsconfig.json",
+    "./tsconfig.base.json": "./tsconfig.base.json"
+  },
+  "files": [
+    "tsconfig.json",
+    "tsconfig.base.json"
+  ]
+}
