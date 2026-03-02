@@ -54,6 +54,11 @@ export async function POST(req: NextRequest) {
     success_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard?payment=success`,
     cancel_url: `${process.env.NEXT_PUBLIC_APP_URL}/dashboard?payment=cancel`,
     metadata: { workspaceId },
+    // BUG-001 fix: propagate workspaceId to subscription metadata so
+    // customer.subscription.updated/deleted webhook events can find it
+    subscription_data: {
+      metadata: { workspaceId },
+    },
   })
 
   return NextResponse.json({ url: checkoutSession.url })

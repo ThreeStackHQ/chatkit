@@ -23,6 +23,11 @@ function escapeHtml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
+/** SEC-001: Only allow valid hex colors to prevent CSS injection via widgetColor */
+function safeColor(color: string): string {
+  return /^#[0-9a-fA-F]{3,6}$/.test(color) ? color : '#4f46e5'
+}
+
 function h(tag: string, attrs: Record<string, string> = {}, inner = ''): string {
   const a = Object.entries(attrs).map(([k, v]) => ` ${k}="${v}"`).join('')
   return `<${tag}${a}>${inner}</${tag}>`
@@ -86,7 +91,7 @@ class ChatKitWidget {
   private render(): void {
     this.el = document.createElement('div')
     this.el.id = '_ck_root'
-    const c = this.wsCfg.widgetColor
+    const c = safeColor(this.wsCfg.widgetColor) // SEC-001: validated hex color only
 
     this.el.innerHTML = `
       <style>

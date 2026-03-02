@@ -4,6 +4,23 @@ import { eq, and } from 'drizzle-orm'
 import { Resend } from 'resend'
 import { getDb, workspaces, visitors, conversations, messages, operators } from '@chatkit/db'
 
+// SEC-002: Rate limit offline-email — 5 emails/min per IP to prevent email spam
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
+const RATE_LIMIT = 5
+const RATE_WINDOW_MS = 60_000
+
+function checkRateLimit(key: string): boolean {
+  const now = Date.now()
+  const entry = rateLimitMap.get(key)
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS })
+    return true
+  }
+  if (entry.count >= RATE_LIMIT) return false
+  entry.count++
+  return true
+}
+
 const schema = z.object({
   visitorName: z.string().min(1),
   visitorEmail: z.string().email(),
@@ -15,6 +32,12 @@ export async function POST(req: NextRequest) {
   const apiKey = req.headers.get('x-api-key')
   if (!apiKey) {
     return NextResponse.json({ error: 'Missing API key' }, { status: 401 })
+  }
+
+  // SEC-002: Rate limiting — 5 offline emails/min per IP
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+  if (!checkRateLimit(ip)) {
+    return NextResponse.json({ error: 'Rate limit exceeded.' }, { status: 429 })
   }
 
   const db = getDb()

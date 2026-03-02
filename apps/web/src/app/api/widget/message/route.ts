@@ -5,6 +5,23 @@ import { getDb, workspaces, visitors, conversations, messages, operators, faqEnt
 import { publish } from '@/lib/redis'
 import { hasBotFeature } from '@/lib/tier'
 
+// SEC-002: Simple in-memory rate limiter — 20 messages/min per IP+apiKey combination
+const rateLimitMap = new Map<string, { count: number; resetAt: number }>()
+const RATE_LIMIT = 20
+const RATE_WINDOW_MS = 60_000
+
+function checkRateLimit(key: string): boolean {
+  const now = Date.now()
+  const entry = rateLimitMap.get(key)
+  if (!entry || now > entry.resetAt) {
+    rateLimitMap.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS })
+    return true
+  }
+  if (entry.count >= RATE_LIMIT) return false
+  entry.count++
+  return true
+}
+
 const msgSchema = z.object({
   content: z.string().min(1).max(10000),
   visitorName: z.string().optional(),
@@ -17,6 +34,13 @@ export async function POST(req: NextRequest) {
   const apiKey = req.headers.get('x-api-key')
   if (!apiKey) {
     return NextResponse.json({ error: 'Missing API key' }, { status: 401 })
+  }
+
+  // SEC-002: Rate limiting — 20 messages/min per IP+apiKey
+  const ip = req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+  const rlKey = `${ip}:${apiKey}`
+  if (!checkRateLimit(rlKey)) {
+    return NextResponse.json({ error: 'Rate limit exceeded. Please wait before sending more messages.' }, { status: 429 })
   }
 
   const db = getDb()
